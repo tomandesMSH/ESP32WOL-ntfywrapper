@@ -12,8 +12,8 @@ import webbrowser
 from datetime import datetime
 
 def find_config():
-    """config.json hleda vedle .exe (nebo vedle skriptu), pak v aktualni slozce."""
-    if getattr(sys, "frozen", False):  # spusteno jako .exe (PyInstaller)
+    """Look for config.json next to the .exe (or the script), then in the current directory."""
+    if getattr(sys, "frozen", False):  # running as .exe (PyInstaller)
         base = os.path.dirname(os.path.abspath(sys.executable))
     else:
         base = os.path.dirname(os.path.abspath(__file__))
@@ -26,9 +26,9 @@ def find_config():
 
 CONFIG_FILE = find_config()
 
-# Barvy (Windows Terminal i bezne terminaly ANSI podporuji)
+# Colors (ANSI, supported by Windows Terminal and most terminals)
 if os.name == "nt":
-    os.system("")  # zapne ANSI escape sekvence v klasicke konzoli
+    os.system("")  # enables ANSI escape sequences in the classic console
 C_DIAG = "\033[36m"
 C_SENT = "\033[32m"
 C_ERR = "\033[31m"
@@ -40,7 +40,7 @@ print_lock = threading.Lock()
 
 def out(text, color=""):
     with print_lock:
-        # smaz aktualni radek s promptem, vypis zpravu, obnov prompt
+        # clear the prompt line, print the message, redraw the prompt
         sys.stdout.write("\r\033[K" + color + text + C_RST + "\n> ")
         sys.stdout.flush()
 
@@ -67,7 +67,7 @@ def load_config(args):
         "user": cfg.get("user"),
         "password": cfg.get("password"),
         "since": args.since,
-        # prazdny seznam = povoleno vse
+        # empty list = everything allowed
         "allowed": [c.strip() for c in cfg.get("allowed_commands") or [] if c.strip()],
         "custom": {k.lower(): v for k, v in (cfg.get("custom_commands") or {}).items()},
     }
@@ -91,14 +91,14 @@ def send(cfg, message):
             r.read()
         out(f"[{ts()}] >> {message}", C_SENT)
     except urllib.error.HTTPError as e:
-        out(f"[{ts()}] chyba odeslani: HTTP {e.code} {e.reason}", C_ERR)
+        out(f"[{ts()}] send failed: HTTP {e.code} {e.reason}", C_ERR)
     except Exception as e:
-        out(f"[{ts()}] chyba odeslani: {e}", C_ERR)
+        out(f"[{ts()}] send failed: {e}", C_ERR)
 
 
 def is_allowed(cfg, message):
-    """Prikaz je povoleny, pokud se presne shoduje s polozkou allowed_commands,
-    nebo pokud jeho prvni slovo odpovida polozce (napr. 'wake' povoli 'wake PC1')."""
+    """A command is allowed if it exactly matches an allowed_commands entry,
+    or its first word matches one (e.g. 'wake' allows 'wake PC1')."""
     if not cfg["allowed"]:
         return True
     msg = message.lower()
@@ -110,16 +110,16 @@ def send_checked(cfg, message):
     if is_allowed(cfg, message):
         send(cfg, message)
     else:
-        out(f"[{ts()}] neplatny prikaz: '{message}' (neodeslano). "
-            f"Povolene: {', '.join(cfg['allowed'])}  |  /help", C_ERR)
+        out(f"[{ts()}] invalid command: '{message}' (not sent). "
+            f"Allowed: {', '.join(cfg['allowed'])}  |  /help", C_ERR)
 
 
 def show_help(cfg):
-    lines = ["Vestavene: /help, /quit"]
+    lines = ["Built-in: /help, /quit"]
     if cfg["allowed"]:
-        lines.append("Prikazy pro ESP32: " + ", ".join(cfg["allowed"]))
+        lines.append("ESP32 commands: " + ", ".join(cfg["allowed"]))
     else:
-        lines.append("Prikazy pro ESP32: cokoliv (allowed_commands je prazdne)")
+        lines.append("ESP32 commands: anything (allowed_commands is empty)")
     for name, c in cfg["custom"].items():
         desc = c.get("description") or f'{c.get("type")}: {c.get("target")}'
         lines.append(f"  {name:<12} {desc}")
@@ -133,16 +133,16 @@ def run_custom(cfg, name, args):
     try:
         if kind == "url":
             webbrowser.open(target)
-            out(f"[{ts()}] otevreno: {target}", C_DIM)
+            out(f"[{ts()}] opened: {target}", C_DIM)
         elif kind == "run":
             subprocess.Popen(target, shell=True)
-            out(f"[{ts()}] spusteno: {target}", C_DIM)
+            out(f"[{ts()}] started: {target}", C_DIM)
         elif kind == "send":
             send_checked(cfg, target)
         else:
-            out(f"[{ts()}] {name}: neznamy type '{kind}' (pouzij url / run / send)", C_ERR)
+            out(f"[{ts()}] {name}: unknown type '{kind}' (use url / run / send)", C_ERR)
     except Exception as e:
-        out(f"[{ts()}] {name}: chyba ({e})", C_ERR)
+        out(f"[{ts()}] {name}: error ({e})", C_ERR)
 
 
 def handle_input(cfg, msg):
@@ -154,7 +154,7 @@ def handle_input(cfg, msg):
         elif name in cfg["custom"]:
             run_custom(cfg, name, args.strip())
         else:
-            out(f"[{ts()}] neznamy prikaz {name}  |  /help", C_ERR)
+            out(f"[{ts()}] unknown command {name}  |  /help", C_ERR)
     else:
         send_checked(cfg, msg)
 
@@ -175,7 +175,7 @@ def listen(cfg, stop):
     while not stop.is_set():
         url = f'{cfg["server"]}/{cfg["diag"]}/json'
         if last_id:
-            url += f"?since={last_id}"  # po reconnectu doplnit zmeskane zpravy
+            url += f"?since={last_id}"  # after reconnect, fetch missed messages
         elif since:
             url += f"?since={since}"
         req = urllib.request.Request(url, headers=auth_headers(cfg))
@@ -190,32 +190,32 @@ def listen(cfg, stop):
                     m = json.loads(line)
                     ev = m.get("event")
                     if ev == "open" and last_id is None:
-                        out(f"[{ts()}] pripojeno k {cfg['diag']}", C_DIM)
+                        out(f"[{ts()}] connected to {cfg['diag']}", C_DIM)
                     elif ev == "message":
                         last_id = m.get("id")
                         out(format_msg(m), C_DIAG)
         except Exception as e:
             if stop.is_set():
                 return
-            out(f"[{ts()}] spojeni s diagnostikou preruseno ({e}), zkousim znovu za 5 s...", C_ERR)
+            out(f"[{ts()}] diagnostics connection lost ({e}), retrying in 5 s...", C_ERR)
             stop.wait(5)
 
 
 def main():
-    p = argparse.ArgumentParser(description="ntfy wrapper pro ESP32 (prikazy + diagnostika)")
+    p = argparse.ArgumentParser(description="ntfy wrapper for ESP32 (commands + diagnostics)")
     p.add_argument("--server")
-    p.add_argument("--cmd", help="topic pro prikazy do ESP32")
-    p.add_argument("--diag", help="topic s diagnostikou z ESP32")
+    p.add_argument("--cmd", help="topic for commands to the ESP32")
+    p.add_argument("--diag", help="topic with diagnostics from the ESP32")
     p.add_argument("--token")
-    p.add_argument("--since", help="nacist historii diagnostiky, napr. 10m, 1h, all")
+    p.add_argument("--since", help="load diagnostics history, e.g. 10m, 1h, all")
     cfg = load_config(p.parse_args())
 
     if not cfg["cmd"] or not cfg["diag"]:
-        p.error("chybi topicy - zadej --cmd a --diag, nebo je dej do config.json")
+        p.error("missing topics - pass --cmd and --diag, or set them in config.json")
 
     print(f"Server: {cfg['server']}")
-    print(f"Prikazy -> {cfg['cmd']}   Diagnostika <- {cfg['diag']}")
-    print("Napis prikaz a Enter pro odeslani. /help napoveda, /quit nebo Ctrl+C konec.\n")
+    print(f"Commands -> {cfg['cmd']}   Diagnostics <- {cfg['diag']}")
+    print("Type a command and press Enter to send. /help for help, /quit or Ctrl+C to exit.\n")
 
     stop = threading.Event()
     threading.Thread(target=listen, args=(cfg, stop), daemon=True).start()
@@ -237,7 +237,7 @@ def main():
         pass
     finally:
         stop.set()
-        print("\nKonec.")
+        print("\nBye.")
 
 
 if __name__ == "__main__":
