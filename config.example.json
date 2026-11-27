@@ -12,6 +12,10 @@
     "reboot"
   ],
 
+  "confirm_commands": ["reboot"],
+
+  "response_timeout": 10,
+
   "custom_commands": {
     "/launch": {
       "type": "url",

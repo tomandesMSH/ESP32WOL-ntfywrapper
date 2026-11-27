@@ -6,16 +6,21 @@ an extension for the [ESP32WOL](https://github.com/tomandesMSH/ESP32WOL) project
 - **command topic**: what you type is sent to the ESP32
 - **diagnostics topic**: messages from the ESP32 are printed live
 
-Plain Python + standard library.
+Python, with [prompt_toolkit](https://github.com/prompt-toolkit/python-prompt-toolkit) as the only dependency.
 
 ## Quick start
 
 1. Copy `config.example.json` to `config.json` and fill in your topics.
-2. Run it :)
+2. Install the dependency: `pip install -r requirements.txt`
+3. Run it: `python ntfywrap.py`
 
 or, download the built executable [here](https://github.com/tomandesMSH/ESP32WOL-ntfywrapper/releases/latest)
 (put `config.json` next to `ntfywrap.exe` and double-click it.)
 Type a command and press Enter. `/help` lists available commands, `/quit` or Ctrl+C exits.
+
+- **Tab** completes allowed commands and `/` shortcuts.
+- **Up/Down** browse command history (saved to `.ntfywrap_history` next to `config.json`).
+- `/reload` re-reads `config.json` without restarting.
 
 Output colors: diagnostics from the ESP32 in cyan, sent commands in green, errors in red.
 
@@ -32,6 +37,8 @@ working directory. (gitignored because it contains your topics and credentials.)
 | `token`               | ntfy access token (`tk_...`) for protected topics. Optional.              |
 | `user` / `password` | Basic auth for protected topics, used only if `token` is empty. Optional. |
 | `allowed_commands`    | Whitelist of commands that may be sent to the ESP32.                        |
+| `confirm_commands`    | Commands that ask `Really send ...? [y/N]` before sending. Same matching as `allowed_commands`. |
+| `response_timeout`    | Seconds to wait for any diagnostics message after sending a command before warning `no response from ESP32`. `0` turns it off. Default `10`. |
 | `custom_commands`     | Local `/` shortcuts.                                                      |
 
 ### Allowed commands
@@ -55,6 +62,12 @@ Each shortcut has a `type`, a `target` and an optional `description`:
 
 `run` executes whatever is in the config, so only put commands there you trust.
 
+### Reloading
+
+`/reload` applies changes to `allowed_commands`, `confirm_commands`, `response_timeout` and
+`custom_commands` immediately. Changes to `server`, topics or credentials need a restart.
+If `config.json` has an error, the old config is kept.
+
 ### Command-line options
 
 Arguments override environment variables, which override `config.json`.
@@ -70,5 +83,17 @@ Arguments override environment variables, which override `config.json`.
 ## Notes
 
 - If the diagnostics connection drops, the app reconnects every 5 s and fetches missed messages.
-- A diagnostic message arriving while you type is printed above your input. What you typed is
-  kept but may no longer be visible on screen.
+- Diagnostic messages are printed above the input line, so what you are typing stays intact.
+- Any diagnostics message counts as the response for `response_timeout`.
+- When input is piped (not a terminal), the app falls back to plain line input without
+  history and completion.
+
+## Building the .exe
+
+```
+pip install -r requirements.txt pyinstaller
+python -m PyInstaller --onefile --console --name ntfywrap --distpath dist --workpath build --specpath build --noconfirm ntfywrap.py
+```
+
+The result is `dist
+tfywrap.exe`. Put your `config.json` next to it.
