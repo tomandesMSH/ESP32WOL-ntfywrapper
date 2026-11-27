@@ -1,0 +1,37 @@
+{
+  "server": "https://ntfy.sh",
+  "cmd_topic": "muj-esp32-prikazy",
+  "diag_topic": "muj-esp32-diagnostika",
+  "token": "",
+  "user": "",
+  "password": "",
+
+  "allowed_commands": [
+    "wake",
+    "status",
+    "reboot"
+  ],
+
+  "custom_commands": {
+    "/launch": {
+      "type": "url",
+      "target": "https://example.com",
+      "description": "open a website"
+    },
+    "/search": {
+      "type": "url",
+      "target": "https://duckduckgo.com/?q={args}",
+      "description": "search the web, e.g. /search esp32"
+    },
+    "/wakepc": {
+      "type": "send",
+      "target": "wake",
+      "description": "send 'wake' to the ESP32"
+    },
+    "/notepad": {
+      "type": "run",
+      "target": "notepad.exe",
+      "description": "run a local program"
+    }
+  }
+}
